@@ -109,6 +109,7 @@ import com.example.ui.viewmodel.Screen
 import com.example.ui.viewmodel.StudioViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -141,6 +142,7 @@ fun EventBookingScreen(
     // Reminder state
     var reminderEnabled by remember { mutableStateOf(false) }
     var reminderPreset by remember { mutableStateOf("1_day") } // "1_day", "12_hours", "6_hours", "3_hours", "1_hour", "custom"
+    var customReminderTimeMillis by remember { mutableStateOf<Long?>(null) }
 
     // Dialog / Modal states
     var showCrewPickerModal by remember { mutableStateOf(false) }
@@ -215,6 +217,7 @@ fun EventBookingScreen(
         dressCodeNote = ""
         reminderEnabled = false
         reminderPreset = "1_day"
+        customReminderTimeMillis = null
         eventNameError = null
         dateError = null
         timeError = null
@@ -241,6 +244,7 @@ fun EventBookingScreen(
             dressCodeNote = dressCodeNote.trim(),
             reminderEnabled = reminderEnabled,
             reminderPreset = if (reminderEnabled) reminderPreset else "none",
+            reminderTimeMillis = if (reminderEnabled && reminderPreset == "custom") customReminderTimeMillis else null,
             status = EventBooking.STATUS_UPCOMING
         )
 
@@ -738,6 +742,36 @@ fun EventBookingScreen(
                                 "custom" to strings.reminderCustom
                             )
 
+                            fun openCustomReminderPicker() {
+                                val initCal = Calendar.getInstance().apply {
+                                    when {
+                                        customReminderTimeMillis != null -> timeInMillis = customReminderTimeMillis!!
+                                        eventDateMillis > 0L -> timeInMillis = eventDateMillis
+                                    }
+                                }
+                                DatePickerDialog(
+                                    context,
+                                    { _, year, month, dayOfMonth ->
+                                        TimePickerDialog(
+                                            context,
+                                            { _, hourOfDay, minute ->
+                                                val chosen = Calendar.getInstance().apply {
+                                                    set(year, month, dayOfMonth, hourOfDay, minute, 0)
+                                                    set(Calendar.MILLISECOND, 0)
+                                                }
+                                                customReminderTimeMillis = chosen.timeInMillis
+                                            },
+                                            initCal.get(Calendar.HOUR_OF_DAY),
+                                            initCal.get(Calendar.MINUTE),
+                                            false
+                                        ).show()
+                                    },
+                                    initCal.get(Calendar.YEAR),
+                                    initCal.get(Calendar.MONTH),
+                                    initCal.get(Calendar.DAY_OF_MONTH)
+                                ).show()
+                            }
+
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -754,7 +788,12 @@ fun EventBookingScreen(
                                                 color = if (isSelected) StudioRedPrimary else StudioLightBorder,
                                                 shape = RoundedCornerShape(8.dp)
                                             )
-                                            .clickable { reminderPreset = key }
+                                            .clickable {
+                                                reminderPreset = key
+                                                if (key == "custom") {
+                                                    openCustomReminderPicker()
+                                                }
+                                            }
                                             .padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
                                         Text(
@@ -765,6 +804,21 @@ fun EventBookingScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            if (reminderPreset == "custom" && customReminderTimeMillis != null) {
+                                val customText = remember(customReminderTimeMillis) {
+                                    SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH)
+                                        .format(Date(customReminderTimeMillis!!))
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "⏰ $customText",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = StudioRedPrimary,
+                                    modifier = Modifier.clickable { openCustomReminderPicker() }
+                                )
                             }
                         }
                     }
@@ -832,7 +886,12 @@ fun EventBookingScreen(
             eventLocation = eventLocation,
             crewNames = selectedCrewMembers.joinToString(", ") { "${it.name} (${it.role})" },
             dressCode = dressCodeNote,
-            reminderInfo = if (reminderEnabled) reminderPreset.replace("_", " ") else "OFF",
+            reminderInfo = when {
+                !reminderEnabled -> "OFF"
+                reminderPreset == "custom" && customReminderTimeMillis != null ->
+                    SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH).format(Date(customReminderTimeMillis!!))
+                else -> reminderPreset.replace("_", " ")
+            },
             strings = strings,
             onConfirmSave = { executeEventSave() },
             onCancel = { showPreviewModal = false }

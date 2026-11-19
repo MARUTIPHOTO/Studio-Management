@@ -101,6 +101,12 @@ interface EventDao {
     @Query("SELECT * FROM events WHERE eventDate = :eventDate")
     suspend fun getEventsOnDate(eventDate: String): List<EventBooking>
 
+    @Query("SELECT * FROM events WHERE reminderEnabled = 1 AND status != 'Completed'")
+    suspend fun getActiveReminderEvents(): List<EventBooking>
+
+    @Query("UPDATE events SET reminderEnabled = 0 WHERE id = :eventId")
+    suspend fun disableReminder(eventId: Long)
+
     @Query("DELETE FROM events")
     suspend fun deleteAll()
 

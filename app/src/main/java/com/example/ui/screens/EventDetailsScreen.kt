@@ -95,6 +95,7 @@ import com.example.ui.viewmodel.Screen
 import com.example.ui.viewmodel.StudioViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -535,6 +536,7 @@ fun EditEventScreen(
     var dressCodeNote by remember(event) { mutableStateOf(event?.dressCodeNote ?: "") }
     var reminderEnabled by remember(event) { mutableStateOf(event?.reminderEnabled ?: false) }
     var reminderPreset by remember(event) { mutableStateOf(event?.reminderPreset ?: "1_day") }
+    var customReminderTimeMillis by remember(event) { mutableStateOf(event?.reminderTimeMillis) }
 
     val selectedCrewMembers = remember(event, allCrew) {
         val list = mutableStateListOf<CrewMember>()
@@ -862,6 +864,35 @@ fun EditEventScreen(
                                     "1_hour" to strings.reminder1Hour,
                                     "custom" to strings.reminderCustom
                                 )
+                                fun openCustomReminderPicker() {
+                                    val initCal = Calendar.getInstance().apply {
+                                        when {
+                                            customReminderTimeMillis != null -> timeInMillis = customReminderTimeMillis!!
+                                            eventDateMillis > 0L -> timeInMillis = eventDateMillis
+                                        }
+                                    }
+                                    DatePickerDialog(
+                                        context,
+                                        { _, year, month, dayOfMonth ->
+                                            TimePickerDialog(
+                                                context,
+                                                { _, hourOfDay, minute ->
+                                                    val chosen = Calendar.getInstance().apply {
+                                                        set(year, month, dayOfMonth, hourOfDay, minute, 0)
+                                                        set(Calendar.MILLISECOND, 0)
+                                                    }
+                                                    customReminderTimeMillis = chosen.timeInMillis
+                                                },
+                                                initCal.get(Calendar.HOUR_OF_DAY),
+                                                initCal.get(Calendar.MINUTE),
+                                                false
+                                            ).show()
+                                        },
+                                        initCal.get(Calendar.YEAR),
+                                        initCal.get(Calendar.MONTH),
+                                        initCal.get(Calendar.DAY_OF_MONTH)
+                                    ).show()
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -879,7 +910,12 @@ fun EditEventScreen(
                                                     color = if (isSelected) StudioRedPrimary else StudioLightBorder,
                                                     shape = RoundedCornerShape(8.dp)
                                                 )
-                                                .clickable { reminderPreset = key }
+                                                .clickable {
+                                                    reminderPreset = key
+                                                    if (key == "custom") {
+                                                        openCustomReminderPicker()
+                                                    }
+                                                }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
                                             Text(
@@ -890,6 +926,20 @@ fun EditEventScreen(
                                             )
                                         }
                                     }
+                                }
+                                if (reminderPreset == "custom" && customReminderTimeMillis != null) {
+                                    val customText = remember(customReminderTimeMillis) {
+                                        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.ENGLISH)
+                                            .format(Date(customReminderTimeMillis!!))
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "⏰ $customText",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = StudioRedPrimary,
+                                        modifier = Modifier.clickable { openCustomReminderPicker() }
+                                    )
                                 }
                             }
                         }
@@ -937,7 +987,8 @@ fun EditEventScreen(
                                         crewNames = crewNamesStr,
                                         dressCodeNote = dressCodeNote.trim(),
                                         reminderEnabled = reminderEnabled,
-                                        reminderPreset = if (reminderEnabled) reminderPreset else "none"
+                                        reminderPreset = if (reminderEnabled) reminderPreset else "none",
+                                        reminderTimeMillis = if (reminderEnabled && reminderPreset == "custom") customReminderTimeMillis else null
                                     )
                                     viewModel.updateEvent(
                                         event = updated,
@@ -995,7 +1046,8 @@ fun EditEventScreen(
                         crewNames = crewNamesStr,
                         dressCodeNote = dressCodeNote.trim(),
                         reminderEnabled = reminderEnabled,
-                        reminderPreset = if (reminderEnabled) reminderPreset else "none"
+                        reminderPreset = if (reminderEnabled) reminderPreset else "none",
+                        reminderTimeMillis = if (reminderEnabled && reminderPreset == "custom") customReminderTimeMillis else null
                     )
                     viewModel.updateEvent(
                         event = updated,
@@ -1029,7 +1081,8 @@ fun EditEventScreen(
                         crewNames = crewNamesStr,
                         dressCodeNote = dressCodeNote.trim(),
                         reminderEnabled = reminderEnabled,
-                        reminderPreset = if (reminderEnabled) reminderPreset else "none"
+                        reminderPreset = if (reminderEnabled) reminderPreset else "none",
+                        reminderTimeMillis = if (reminderEnabled && reminderPreset == "custom") customReminderTimeMillis else null
                     )
                     viewModel.updateEvent(
                         event = updated,

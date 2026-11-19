@@ -514,21 +514,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
-        var eventTimeMillis = event.eventDateMillis
-        if (eventTimeMillis <= 0L && event.eventDate.isNotBlank()) {
-            try {
-                val combined = "${event.eventDate.trim()} ${event.eventTime.trim()}"
-                val sdf = SimpleDateFormat("dd MMM yyyy hh:mm a", Locale.ENGLISH)
-                eventTimeMillis = sdf.parse(combined)?.time ?: System.currentTimeMillis()
-            } catch (e: Exception) {
-                try {
-                    val sdfDate = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH)
-                    eventTimeMillis = sdfDate.parse(event.eventDate.trim())?.time ?: System.currentTimeMillis()
-                } catch (e2: Exception) {
-                    eventTimeMillis = System.currentTimeMillis()
-                }
-            }
-        }
+        val eventTimeMillis = AlarmScheduler.parseEventDateTimeMillis(
+            eventDate = event.eventDate,
+            eventTime = event.eventTime,
+            fallbackDateMillis = event.eventDateMillis
+        )
 
         val reminderTimeMillis = AlarmScheduler.calculateReminderTimeMillis(
             eventTimeInMillis = eventTimeMillis,
@@ -543,6 +533,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             eventName = event.eventName,
             customerName = event.customerName,
             customerMobile = event.displayCustomerMobile,
+            eventDate = event.eventDate,
             eventTime = event.eventTime,
             eventLocation = event.eventLocation
         )

@@ -97,5 +97,45 @@ class ExampleUnitTest {
     assertEquals("+91 XXXXX XX444", com.example.data.model.formatContactNumber("+91 XXXXX XX444"))
     assertEquals("+91 XXXXX XX444", com.example.data.model.formatContactNumber("9824055511"))
   }
+
+  @Test
+  fun testAlarmDateTimeAndReminderCalculation() {
+    // Even if fallbackDateMillis has an arbitrary time of day (e.g. 9:45 PM),
+    // parseEventDateTimeMillis must use the exact chosen eventDate and eventTime (10:00 AM).
+    val wrongTimeFallback = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.NOVEMBER, 25, 21, 45, 33)
+      set(java.util.Calendar.MILLISECOND, 123)
+    }.timeInMillis
+
+    val parsed = com.example.receiver.AlarmScheduler.parseEventDateTimeMillis(
+      eventDate = "25 Nov 2026",
+      eventTime = "10:00 AM",
+      fallbackDateMillis = wrongTimeFallback
+    )
+
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = parsed }
+    assertEquals(2026, cal.get(java.util.Calendar.YEAR))
+    assertEquals(java.util.Calendar.NOVEMBER, cal.get(java.util.Calendar.MONTH))
+    assertEquals(25, cal.get(java.util.Calendar.DAY_OF_MONTH))
+    assertEquals(10, cal.get(java.util.Calendar.HOUR_OF_DAY))
+    assertEquals(0, cal.get(java.util.Calendar.MINUTE))
+    assertEquals(0, cal.get(java.util.Calendar.SECOND))
+
+    // Verify 1_day, 1_hour, and custom reminder calculations
+    assertEquals(
+      parsed - (24 * 60 * 60 * 1000L),
+      com.example.receiver.AlarmScheduler.calculateReminderTimeMillis(parsed, "1_day")
+    )
+    assertEquals(
+      parsed - (60 * 60 * 1000L),
+      com.example.receiver.AlarmScheduler.calculateReminderTimeMillis(parsed, "1_hour")
+    )
+    val customMillis = parsed - (2 * 60 * 60 * 1000L)
+    assertEquals(
+      customMillis,
+      com.example.receiver.AlarmScheduler.calculateReminderTimeMillis(parsed, "custom", customMillis)
+    )
+  }
 }
+
 

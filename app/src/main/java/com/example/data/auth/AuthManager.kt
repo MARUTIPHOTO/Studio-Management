@@ -9,7 +9,9 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
@@ -48,12 +50,24 @@ class AuthManager(private val context: Context) {
      */
     suspend fun signInWithGoogle(activity: Activity): Result<FirebaseUser> {
         return try {
-            val serverClientId = context.getString(R.string.default_web_client_id)
+            val serverClientId = try {
+                context.getString(R.string.default_web_client_id)
+            } catch (e: Exception) {
+                "409146622754-v3pm5vdggdmh87uud9s3n6frcnop6q1k.apps.googleusercontent.com"
+            }
+
             val signInWithGoogleOption = GetSignInWithGoogleOption.Builder(serverClientId)
+                .build()
+
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(serverClientId)
+                .setAutoSelectEnabled(false)
                 .build()
 
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(signInWithGoogleOption)
+                .addCredentialOption(googleIdOption)
                 .build()
 
             val result = credentialManager.getCredential(
@@ -81,10 +95,20 @@ class AuthManager(private val context: Context) {
         } catch (e: GetCredentialCancellationException) {
             Log.w("AuthManager", "Google Sign-In was cancelled by user: ${e.message}")
             Result.failure(Exception("સાઇન-ઇન રદ કરવામાં આવ્યું. કૃપા કરીને તમારું Google એકાઉન્ટ પસંદ કરો."))
+        } catch (e: NoCredentialException) {
+            Log.e("AuthManager", "No Google account found on device", e)
+            Result.failure(Exception("તમારા ડિવાઇસ પર કોઈ સક્રિય Google એકાઉન્ટ મળ્યું નથી. કૃપા કરીને ફોન સેટિંગ્સમાં Google એકાઉન્ટ ઉમેરો."))
         } catch (e: Exception) {
             Log.e("AuthManager", "Google Sign-In failed", e)
-            val msg = e.localizedMessage ?: "Google સાઇન-ઇન નિષ્ફળ ગયું."
-            Result.failure(Exception(msg))
+            val raw = e.localizedMessage ?: e.message ?: ""
+            val userMsg = when {
+                raw.contains("16", ignoreCase = true) || raw.contains("Cannot find a matching credential", ignoreCase = true) ->
+                    "Google Play સેવાઓ પર એકાઉન્ટ મેળવી શકાયું નથી. કૃપા કરીને ઈન્ટરનેટ કનેક્શન અને Google એકાઉન્ટ ચકાસો."
+                raw.contains("10", ignoreCase = true) || raw.contains("Developer error", ignoreCase = true) ->
+                    "Google Play સેવાઓ સાથે સાઇન-ઇન ચકાસણી થઈ શકી નથી (SHA-1 fingerprint configuration). કૃપા કરીને થોડીવાર પછી ફરી પ્રયાસ કરો."
+                else -> raw.ifBlank { "Google સાઇન-ઇન નિષ્ફળ ગયું." }
+            }
+            Result.failure(Exception(userMsg))
         }
     }
 
