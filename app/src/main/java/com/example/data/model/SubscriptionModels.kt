@@ -12,7 +12,7 @@ data class UserSubscriptionState(
     val myReferralCode: String = "",
     val referralCount: Int = 0,
     val maxReferralsNeeded: Int = 2,
-    val earlyBirdSlotsRemaining: Int = 158,
+    val earlyBirdSlotsRemaining: Int = 200,
     val trialDaysRemaining: Int = 15,
     val isWhatsAppSharingUnlocked: Boolean = true,
     val planExpiryDateString: String = "",

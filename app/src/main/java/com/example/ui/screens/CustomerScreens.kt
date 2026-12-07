@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.util.findActivity
+
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -850,6 +852,8 @@ fun CustomerDetailsScreen(
     var eventToDelete by remember { mutableStateOf<EventBooking?>(null) }
     var showCallSheetModal by remember { mutableStateOf(false) }
     var showDeleteCustomerConfirm by remember { mutableStateOf(false) }
+    var showSubscriptionDialog by remember { mutableStateOf(false) }
+    val subscriptionState by viewModel.subscriptionState.collectAsState()
 
     BackHandler {
         viewModel.navigateBack()
@@ -990,9 +994,11 @@ fun CustomerDetailsScreen(
                                     onClick = {
                                         if (customerEvents.isNotEmpty()) {
                                             showCallSheetModal = true
-                                        } else {
+                                        } else if (viewModel.subscriptionManager.isWhatsAppSharingCurrentlyUnlocked()) {
                                             val msg = "નમસ્તે ${customer.name}, સ્ટુડિયોમાંથી સંપર્ક કરું છું."
                                             viewModel.openWhatsApp(customer.mobile, msg)
+                                        } else {
+                                            showSubscriptionDialog = true
                                         }
                                     },
                                     modifier = Modifier
@@ -1200,6 +1206,25 @@ fun CustomerDetailsScreen(
             },
             onDismiss = { showDeleteCustomerConfirm = false },
             isDestructive = true
+        )
+    }
+
+    if (showSubscriptionDialog) {
+        val detailsContext = androidx.compose.ui.platform.LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(subscriptionState.isWhatsAppSharingUnlocked) {
+            if (subscriptionState.isWhatsAppSharingUnlocked) {
+                showSubscriptionDialog = false
+            }
+        }
+        SubscriptionPaywallDialog(
+            state = subscriptionState,
+            strings = strings,
+            onDismiss = { showSubscriptionDialog = false },
+            onInviteWhatsApp = { viewModel.shareInviteWhatsApp() },
+            onApplyReferralCode = { code -> viewModel.applyReferral(code) },
+            onActivatePlan = { plan ->
+                viewModel.launchGooglePlaySubscription(detailsContext.findActivity(), plan)
+            }
         )
     }
 }

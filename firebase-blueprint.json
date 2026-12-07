@@ -11,10 +11,37 @@
         "whatsAppNumber": { "type": "string", "description": "Studio WhatsApp number" },
         "address": { "type": "string", "description": "Studio address" },
         "logoUri": { "type": "string", "description": "URI/URL of studio logo" },
+        "referralCode": { "type": "string", "description": "User unique referral code" },
+        "referralCount": { "type": "integer", "description": "Number of verified referrals applied" },
+        "appliedReferralCodesCsv": { "type": "string", "description": "Comma-separated applied referral codes" },
+        "trialStartTimeMillis": { "type": "integer", "description": "Epoch millis when 15-day trial started" },
+        "earlyBirdUnlocked": { "type": "boolean", "description": "Whether 1-year free early-bird offer is unlocked" },
+        "earlyBirdExpiryMillis": { "type": "integer", "description": "Epoch millis when 1-year free early-bird offer expires" },
+        "earlyBirdSlotNumber": { "type": "integer", "description": "Assigned slot number (1-200) in early-bird launch offer" },
+        "paidActive": { "type": "boolean", "description": "Whether paid subscription is active" },
+        "paidExpiryMillis": { "type": "integer", "description": "Epoch millis when paid subscription expires" },
+        "paidPlanName": { "type": "string", "description": "Name of active paid plan" },
+        "googlePlayProductId": { "type": "string", "description": "Verified Google Play subscription product ID" },
+        "googlePlayOrderId": { "type": "string", "description": "Verified Google Play order ID" },
+        "isUnlocked": { "type": "boolean", "description": "Whether premium sharing features are unlocked" },
+        "subscriptionStatus": { "type": "string", "description": "Current subscription status enum name" },
+        "activePlan": { "type": "string", "description": "Human-readable active plan name" },
+        "expiryDate": { "type": "string", "description": "Formatted plan expiry date" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp via serverTimestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp via serverTimestamp" }
       },
       "required": ["studioName", "ownerName", "mobileNumber"]
+    },
+    "EarlyBirdConfig": {
+      "title": "EarlyBirdConfig",
+      "description": "Global counter for First 200 Studios Early Bird 1-Year Free Offer",
+      "type": "object",
+      "properties": {
+        "maxSlots": { "type": "integer", "description": "Total launch offer slots (200)" },
+        "usedSlots": { "type": "integer", "description": "Number of claimed early-bird slots (0-200)" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp via serverTimestamp" }
+      },
+      "required": ["maxSlots", "usedSlots"]
     },
     "Customer": {
       "title": "Customer",
@@ -76,6 +103,10 @@
     }
   },
   "firestore": {
+    "/app_config/early_bird": {
+      "schema": "EarlyBirdConfig",
+      "description": "Global atomic counter tracking first 200 studios launch offer slots"
+    },
     "/users/{userId}": {
       "schema": "UserProfile",
       "description": "Studio owner user profile document"

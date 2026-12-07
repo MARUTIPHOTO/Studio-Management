@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.util.findActivity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -590,9 +591,21 @@ fun EventCallSheetModal(
     val context = LocalContext.current
     var showCustomerPhone by remember { mutableStateOf(initialShowCustomerPhone) }
     val subscriptionManager = remember { com.example.util.SubscriptionManager.getInstance(context) }
+    val billingManager = remember { com.example.util.PlayBillingManager.getInstance(context) }
     val subscriptionState by subscriptionManager.subscriptionState.collectAsState()
     val isUnlocked = subscriptionState.isWhatsAppSharingUnlocked
     var showPaywallDialog by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        subscriptionManager.refreshState()
+        billingManager.queryActiveSubscriptions()
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isUnlocked) {
+        if (isUnlocked && showPaywallDialog) {
+            showPaywallDialog = false
+        }
+    }
 
     // Dynamically mask or include customer phone based on studio owner's toggle
     val activeCallSheetText = remember(callSheetText, showCustomerPhone, customerMobile) {
@@ -927,9 +940,8 @@ fun EventCallSheetModal(
                 }
             },
             onActivatePlan = { plan ->
-                subscriptionManager.activatePaidPlan(plan) {
-                    Toast.makeText(context, "સબસ્ક્રિપ્શન એક્ટિવેટ થયું! 🎉", Toast.LENGTH_SHORT).show()
-                    showPaywallDialog = false
+                billingManager.launchSubscriptionPurchase(context.findActivity(), plan) { errMsg ->
+                    Toast.makeText(context, errMsg, Toast.LENGTH_LONG).show()
                 }
             }
         )

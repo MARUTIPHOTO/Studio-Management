@@ -1,21 +1,16 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# R8 / ProGuard optimization & obfuscation rules for Studio Management release builds.
+# Keep rules are intentionally minimal so R8 achieves high DEX obfuscation (>25% Play Console requirement)
+# while preserving runtime reflection/enum entry points safely.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve stack trace line numbers for Play Console deobfuscation while hiding original file names
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve enums used with valueOf() / .name serialization (AlarmReceiver & Firestore subscription status)
+-keep enum com.example.ui.strings.AppLanguage { *; }
+-keep enum com.example.data.model.SubscriptionStatus { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep BroadcastReceiver instantiated by Android AlarmManager / BOOT_COMPLETED
+-keep class com.example.receiver.AlarmReceiver {
+    public <init>();
+}

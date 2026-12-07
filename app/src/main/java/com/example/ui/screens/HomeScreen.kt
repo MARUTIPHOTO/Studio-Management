@@ -60,7 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import com.example.util.findActivity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -391,9 +393,11 @@ fun HomeScreen(
                         onWhatsApp = {
                             if (customerEvents.isNotEmpty()) {
                                 callSheetCustomer = customer
-                            } else {
+                            } else if (viewModel.subscriptionManager.isWhatsAppSharingCurrentlyUnlocked()) {
                                 val msg = "નમસ્તે ${customer.name}, સ્ટુડિયોમાં આપનું સ્વાગત છે."
                                 viewModel.openWhatsApp(customer.mobile, msg)
+                            } else {
+                                showSubscriptionDialog = true
                             }
                         },
                         onEvents = { viewModel.navigateTo(Screen.CustomerDetails(customer.id)) },
@@ -458,6 +462,14 @@ fun HomeScreen(
     }
 
     if (showSubscriptionDialog) {
+        val homeContext = LocalContext.current
+        androidx.compose.runtime.LaunchedEffect(subscriptionState.status) {
+            if (subscriptionState.status == com.example.data.model.SubscriptionStatus.PAID_ACTIVE ||
+                subscriptionState.status == com.example.data.model.SubscriptionStatus.EARLY_BIRD_REFERRAL_ACTIVE
+            ) {
+                showSubscriptionDialog = false
+            }
+        }
         SubscriptionPaywallDialog(
             state = subscriptionState,
             strings = strings,
@@ -467,8 +479,7 @@ fun HomeScreen(
                 viewModel.applyReferral(code)
             },
             onActivatePlan = { plan ->
-                viewModel.activatePaidPlan(plan)
-                showSubscriptionDialog = false
+                viewModel.launchGooglePlaySubscription(homeContext.findActivity(), plan)
             }
         )
     }

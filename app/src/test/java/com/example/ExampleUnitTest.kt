@@ -136,6 +136,47 @@ class ExampleUnitTest {
       com.example.receiver.AlarmScheduler.calculateReminderTimeMillis(parsed, "custom", customMillis)
     )
   }
+
+  @Test
+  fun testEarlyBirdSlotsAndYearlySubscriptionCalculations() {
+    // First-200 global slot remaining calculations
+    assertEquals(200, com.example.util.SubscriptionManager.computeEarlyBirdSlotsRemaining(200, 0))
+    assertEquals(199, com.example.util.SubscriptionManager.computeEarlyBirdSlotsRemaining(200, 1))
+    assertEquals(1, com.example.util.SubscriptionManager.computeEarlyBirdSlotsRemaining(200, 199))
+    assertEquals(0, com.example.util.SubscriptionManager.computeEarlyBirdSlotsRemaining(200, 200))
+    assertEquals(0, com.example.util.SubscriptionManager.computeEarlyBirdSlotsRemaining(200, 250))
+
+    // 15-day trial countdown & clock-rollback protection
+    val startMillis = 1_760_000_000_000L
+    val oneDay = com.example.util.SubscriptionManager.ONE_DAY_MILLIS
+    assertEquals(15, com.example.util.SubscriptionManager.calculateTrialDaysRemaining(startMillis, startMillis))
+    assertEquals(5, com.example.util.SubscriptionManager.calculateTrialDaysRemaining(startMillis, startMillis + (10L * oneDay)))
+    assertEquals(0, com.example.util.SubscriptionManager.calculateTrialDaysRemaining(startMillis, startMillis + (15L * oneDay)))
+    assertEquals(0, com.example.util.SubscriptionManager.calculateTrialDaysRemaining(startMillis, startMillis + (20L * oneDay)))
+    assertEquals(15, com.example.util.SubscriptionManager.calculateTrialDaysRemaining(startMillis, startMillis - (5L * oneDay)))
+
+    // Exact 1-year (365 days) subscription expiry calculation
+    val yearlyExpiry = com.example.util.SubscriptionManager.calculateYearlyExpiryMillis(startMillis)
+    assertEquals(startMillis + (365L * oneDay), yearlyExpiry)
+  }
+
+  @Test
+  fun testGooglePlayBillingProductMapping() {
+    assertEquals("studio_monthly_99", com.example.util.PlayBillingManager.resolveProductId("monthly"))
+    assertEquals("studio_monthly_99", com.example.util.PlayBillingManager.resolveProductId("studio_monthly_99"))
+    assertEquals("studio_yearly_599", com.example.util.PlayBillingManager.resolveProductId("yearly"))
+    assertEquals("studio_yearly_599", com.example.util.PlayBillingManager.resolveProductId("studio_yearly_599"))
+    assertNull(com.example.util.PlayBillingManager.resolveProductId("invalid_plan"))
+
+    assertEquals(
+      com.example.util.SubscriptionManager.ONE_MONTH_MILLIS,
+      com.example.util.PlayBillingManager.durationMillisForProduct("studio_monthly_99")
+    )
+    assertEquals(
+      com.example.util.SubscriptionManager.ONE_YEAR_MILLIS,
+      com.example.util.PlayBillingManager.durationMillisForProduct("studio_yearly_599")
+    )
+  }
 }
 
 

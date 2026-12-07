@@ -45,8 +45,8 @@ fun EarlyBirdReferralBannerCard(
     onDetailsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (state.status == SubscriptionStatus.EARLY_BIRD_REFERRAL_ACTIVE) {
-        // Unlocked 1-Year Free VIP Card
+    if (state.status == SubscriptionStatus.EARLY_BIRD_REFERRAL_ACTIVE || state.status == SubscriptionStatus.PAID_ACTIVE) {
+        // Unlocked 1-Year Free / Paid VIP Card
         Card(
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
@@ -79,7 +79,7 @@ fun EarlyBirdReferralBannerCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = strings.premiumUnlockedBadge,
+                        text = if (state.status == SubscriptionStatus.PAID_ACTIVE) state.activePlanName else strings.premiumUnlockedBadge,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = StudioGreenDark
@@ -95,6 +95,53 @@ fun EarlyBirdReferralBannerCard(
                     contentDescription = null,
                     tint = StudioGreenDark
                 )
+            }
+        }
+    } else if (state.earlyBirdSlotsRemaining <= 0) {
+        // All 200 Early Bird slots exhausted — show concise notice and open paid plans
+        Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+            border = androidx.compose.foundation.BorderStroke(1.2.dp, Color(0xFFF59E0B)),
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable { onDetailsClick() }
+                .testTag("early_bird_closed_card")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "પહેલા ૨૦૦ ફ્રી સ્લોટ્સ પૂરા થઈ ગયા છે (0/200)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF78350F)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "અનલિમિટેડ WhatsApp શેરિંગ માટે સબસ્ક્રિપ્શન પ્લાન જુઓ (${state.planExpiryDateString})",
+                        fontSize = 11.sp,
+                        color = Color(0xFF92400E)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = onDetailsClick,
+                    modifier = Modifier.height(38.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF78350F)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B))
+                ) {
+                    Text(
+                        text = "પ્લાન ⚡",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     } else {
@@ -286,8 +333,14 @@ fun SubscriptionPaywallDialog(
     onActivatePlan: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val billingManager = remember { com.example.util.PlayBillingManager.getInstance(context) }
+    val billingState by billingManager.uiState.collectAsState()
     var friendCodeInput by remember { mutableStateOf("") }
     var showCodeInputRow by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        billingManager.startConnection()
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -384,100 +437,110 @@ fun SubscriptionPaywallDialog(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // User's own code box with copy button
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White)
-                                .border(1.dp, Color(0xFFFCD34D), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = "તમારો રેફરલ કોડ:",
-                                    fontSize = 10.sp,
-                                    color = StudioSecondaryGray
-                                )
-                                Text(
-                                    text = state.myReferralCode,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFB45309)
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("Referral Code", state.myReferralCode))
-                                    Toast.makeText(context, "કોડ કોપી થયો: ${state.myReferralCode}", Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.height(32.dp),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(12.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Copy", fontSize = 11.sp)
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Share on WhatsApp button
-                        Button(
-                            onClick = onInviteWhatsApp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))
-                        ) {
-                            Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.inviteWhatsAppBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Toggle row to enter friend's code
-                        if (!showCodeInputRow) {
-                            TextButton(
-                                onClick = { showCodeInputRow = true },
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            ) {
-                                Text(
-                                    text = "+ " + strings.enterFriendCodeBtn,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFB45309)
-                                )
-                            }
+                        if (state.earlyBirdSlotsRemaining <= 0 && state.status != SubscriptionStatus.EARLY_BIRD_REFERRAL_ACTIVE) {
+                            Text(
+                                text = "પહેલા ૨૦૦ સ્ટુડિયોના ફ્રી સ્લોટ્સ પૂર્ણ થઈ ગયા છે (0/200 બાકી). નીચેના પ્લાનમાંથી સબસ્ક્રિપ્શન પસંદ કરો.",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF92400E),
+                                lineHeight = 16.sp
+                            )
                         } else {
+                            // User's own code box with copy button
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White)
+                                    .border(1.dp, Color(0xFFFCD34D), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                OutlinedTextField(
-                                    value = friendCodeInput,
-                                    onValueChange = { friendCodeInput = it.uppercase() },
-                                    placeholder = { Text("દા.ત. STUDIO12", fontSize = 12.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-                                Button(
+                                Column {
+                                    Text(
+                                        text = "તમારો રેફરલ કોડ:",
+                                        fontSize = 10.sp,
+                                        color = StudioSecondaryGray
+                                    )
+                                    Text(
+                                        text = state.myReferralCode,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFB45309)
+                                    )
+                                }
+                                OutlinedButton(
                                     onClick = {
-                                        if (friendCodeInput.isNotBlank()) {
-                                            onApplyReferralCode(friendCodeInput)
-                                            friendCodeInput = ""
-                                        }
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Referral Code", state.myReferralCode))
+                                        Toast.makeText(context, "કોડ કોપી થયો: ${state.myReferralCode}", Toast.LENGTH_SHORT).show()
                                     },
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                                    modifier = Modifier.height(32.dp),
+                                    shape = RoundedCornerShape(6.dp)
                                 ) {
-                                    Text("Apply", fontSize = 11.sp)
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(12.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Copy", fontSize = 11.sp)
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Share on WhatsApp button
+                            Button(
+                                onClick = onInviteWhatsApp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))
+                            ) {
+                                Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(strings.inviteWhatsAppBtn, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            // Toggle row to enter friend's code
+                            if (!showCodeInputRow) {
+                                TextButton(
+                                    onClick = { showCodeInputRow = true },
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                                ) {
+                                    Text(
+                                        text = "+ " + strings.enterFriendCodeBtn,
+                                        fontSize = 11.sp,
+                                        color = Color(0xFFB45309)
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = friendCodeInput,
+                                        onValueChange = { friendCodeInput = it.uppercase() },
+                                        placeholder = { Text("દા.ત. STUDIO12", fontSize = 12.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            if (friendCodeInput.isNotBlank()) {
+                                                onApplyReferralCode(friendCodeInput)
+                                                friendCodeInput = ""
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                                    ) {
+                                        Text("Apply", fontSize = 11.sp)
+                                    }
                                 }
                             }
                         }
@@ -525,7 +588,7 @@ fun SubscriptionPaywallDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = strings.planMonthlyLabel,
+                                text = billingState.monthlyFormattedPrice?.let { "$it / મહિનો" } ?: strings.planMonthlyLabel,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = StudioDarkText
@@ -533,14 +596,16 @@ fun SubscriptionPaywallDialog(
                             Spacer(modifier = Modifier.height(10.dp))
                             Button(
                                 onClick = { onActivatePlan("monthly") },
+                                enabled = !billingState.isPurchaseInProgress,
                                 shape = RoundedCornerShape(6.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = StudioRedPrimary),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(36.dp)
+                                    .testTag("google_play_monthly_btn")
                             ) {
                                 Text(
-                                    text = strings.btnGetMonthly,
+                                    text = if (billingState.isPurchaseInProgress) "કનેક્ટ..." else strings.btnGetMonthly,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -576,7 +641,7 @@ fun SubscriptionPaywallDialog(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = strings.planYearlyLabel,
+                                text = billingState.yearlyFormattedPrice?.let { "$it / વર્ષ" } ?: strings.planYearlyLabel,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = StudioGreenDark,
@@ -585,14 +650,16 @@ fun SubscriptionPaywallDialog(
                             Spacer(modifier = Modifier.height(10.dp))
                             Button(
                                 onClick = { onActivatePlan("yearly") },
+                                enabled = !billingState.isPurchaseInProgress,
                                 shape = RoundedCornerShape(6.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = StudioGreenSuccess),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(36.dp)
+                                    .testTag("google_play_yearly_btn")
                             ) {
                                 Text(
-                                    text = strings.btnGetYearly,
+                                    text = if (billingState.isPurchaseInProgress) "કનેક્ટ..." else strings.btnGetYearly,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -600,6 +667,14 @@ fun SubscriptionPaywallDialog(
                         }
                     }
                 }
+
+                Text(
+                    text = "🔒 પેમેન્ટ Google Play દ્વારા સુરક્ષિત રીતે કપાશે",
+                    fontSize = 10.sp,
+                    color = StudioSecondaryGray,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {}

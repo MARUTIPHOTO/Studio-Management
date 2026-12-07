@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import com.example.util.findActivity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -492,6 +493,19 @@ fun CrewPersonalDutyWhatsAppModal(
 ) {
     val context = LocalContext.current
     var showCustomerPhone by remember { mutableStateOf(initialShowCustomerPhone) }
+    val subscriptionState by viewModel.subscriptionState.collectAsState()
+    val isUnlocked = subscriptionState.isWhatsAppSharingUnlocked
+    var showPaywallDialog by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.refreshBillingAndSubscription()
+    }
+
+    androidx.compose.runtime.LaunchedEffect(isUnlocked) {
+        if (isUnlocked && showPaywallDialog) {
+            showPaywallDialog = false
+        }
+    }
 
     // Filter events where this crew member is assigned
     val assignedEvents = remember(crew, allEvents) {
@@ -797,23 +811,64 @@ fun CrewPersonalDutyWhatsAppModal(
                     }
                 }
 
+                if (!isUnlocked) {
+                    Card(
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF59E0B)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showPaywallDialog = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = Color(0xFFB45309),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "WhatsApp શેરિંગ લૉક છે. અનલૉક કરવા માટે ૨ મિત્રોને જોડો (૧ વર્ષ ફ્રી) અથવા Google Play સબસ્ક્રિપ્શન લો 🔒",
+                                fontSize = 11.sp,
+                                color = Color(0xFF92400E),
+                                lineHeight = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
                 // Action: Send via WhatsApp
                 Button(
                     onClick = {
-                        viewModel.openWhatsApp(crew.mobile, personalMessage)
-                        onDismiss()
+                        if (viewModel.subscriptionManager.isWhatsAppSharingCurrentlyUnlocked()) {
+                            viewModel.openWhatsApp(crew.mobile, personalMessage)
+                            onDismiss()
+                        } else {
+                            showPaywallDialog = true
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
                         .testTag("send_crew_personal_whatsapp_btn"),
                     shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = StudioGreenSuccess)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isUnlocked) StudioGreenSuccess else Color(0xFFD97706)
+                    )
                 ) {
-                    Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        imageVector = if (isUnlocked) Icons.Default.Send else Icons.Default.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "WhatsApp પર પર્સનલ ડ્યુટી મોકલો",
+                        text = if (isUnlocked) "WhatsApp પર પર્સનલ ડ્યુટી મોકલો" else "Unlock to Send on WhatsApp 🔒",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -822,24 +877,50 @@ fun CrewPersonalDutyWhatsAppModal(
                 // Secondary Action: Copy text
                 OutlinedButton(
                     onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = ClipData.newPlainText("Crew Duty", personalMessage)
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, "મેસેજ કોપી થઈ ગયો! (Copied)", Toast.LENGTH_SHORT).show()
+                        if (viewModel.subscriptionManager.isWhatsAppSharingCurrentlyUnlocked()) {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = ClipData.newPlainText("Crew Duty", personalMessage)
+                            clipboard.setPrimaryClip(clip)
+                            Toast.makeText(context, "મેસેજ કોપી થઈ ગયો! (Copied)", Toast.LENGTH_SHORT).show()
+                        } else {
+                            showPaywallDialog = true
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(38.dp),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(
+                        imageVector = if (isUnlocked) Icons.Default.ContentCopy else Icons.Default.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("મેસેજ કોપી કરો (Copy)", fontSize = 12.sp)
+                    Text(
+                        text = if (isUnlocked) "મેસેજ કોપી કરો (Copy)" else "મેસેજ કોપી કરો (🔒)",
+                        fontSize = 12.sp
+                    )
                 }
             }
         },
         confirmButton = {}
     )
+
+    if (showPaywallDialog) {
+        val currentLang by viewModel.language.collectAsState()
+        val paywallStrings = remember(currentLang) { com.example.ui.strings.AppStrings.get(currentLang) }
+        SubscriptionPaywallDialog(
+            state = subscriptionState,
+            strings = paywallStrings,
+            onDismiss = { showPaywallDialog = false },
+            onInviteWhatsApp = { viewModel.shareInviteWhatsApp() },
+            onApplyReferralCode = { code -> viewModel.applyReferral(code) },
+            onActivatePlan = { plan ->
+                viewModel.launchGooglePlaySubscription(context.findActivity(), plan)
+            }
+        )
+    }
 }
 
 @Composable

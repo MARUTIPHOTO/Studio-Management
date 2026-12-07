@@ -29,7 +29,17 @@ service cloud.firestore {
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100)) &&
              (!('userId' in data) || (data.userId is string && data.userId == request.auth.uid)) &&
              (!('referralCode' in data) || (data.referralCode is string && data.referralCode.size() <= 50)) &&
-             (!('referralCount' in data) || (data.referralCount is int || data.referralCount is number)) &&
+             (!('referralCount' in data) || ((data.referralCount is int || data.referralCount is number) && data.referralCount >= 0 && data.referralCount <= 2)) &&
+             (!('appliedReferralCodesCsv' in data) || (data.appliedReferralCodesCsv is string && data.appliedReferralCodesCsv.size() <= 300)) &&
+             (!('trialStartTimeMillis' in data) || (data.trialStartTimeMillis is int || data.trialStartTimeMillis is number)) &&
+             (!('earlyBirdUnlocked' in data) || data.earlyBirdUnlocked is bool) &&
+             (!('earlyBirdExpiryMillis' in data) || (data.earlyBirdExpiryMillis is int || data.earlyBirdExpiryMillis is number)) &&
+             (!('earlyBirdSlotNumber' in data) || ((data.earlyBirdSlotNumber is int || data.earlyBirdSlotNumber is number) && data.earlyBirdSlotNumber >= 0 && data.earlyBirdSlotNumber <= 200)) &&
+             (!('paidActive' in data) || data.paidActive is bool) &&
+             (!('paidExpiryMillis' in data) || (data.paidExpiryMillis is int || data.paidExpiryMillis is number)) &&
+             (!('paidPlanName' in data) || (data.paidPlanName is string && data.paidPlanName.size() <= 100)) &&
+             (!('googlePlayProductId' in data) || (data.googlePlayProductId is string && data.googlePlayProductId.size() <= 100)) &&
+             (!('googlePlayOrderId' in data) || (data.googlePlayOrderId is string && data.googlePlayOrderId.size() <= 128)) &&
              (!('isUnlocked' in data) || data.isUnlocked is bool) &&
              (!('subscriptionStatus' in data) || (data.subscriptionStatus is string && data.subscriptionStatus.size() <= 50)) &&
              (!('activePlan' in data) || (data.activePlan is string && data.activePlan.size() <= 100)) &&
@@ -41,6 +51,12 @@ service cloud.firestore {
              (!('createdAt' in data) || (data.createdAt is timestamp && data.createdAt <= request.time)) &&
              (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time)) &&
              (!('lastLoginAt' in data) || (data.lastLoginAt is timestamp && data.lastLoginAt <= request.time));
+    }
+
+    function isValidEarlyBirdConfig(data) {
+      return data.maxSlots is int && data.maxSlots == 200 &&
+             data.usedSlots is int && data.usedSlots >= 0 && data.usedSlots <= 200 &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
     }
 
     function isValidCustomer(data) {
@@ -81,6 +97,16 @@ service cloud.firestore {
              (!('note' in data) || (data.note is string && data.note.size() <= 1000)) &&
              (!('createdAt' in data) || (data.createdAt is timestamp && data.createdAt <= request.time)) &&
              (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    match /app_config/early_bird {
+      allow get: if isSignedIn();
+      allow create: if isSignedIn() && isValidEarlyBirdConfig(incoming()) && incoming().usedSlots <= 1;
+      allow update: if isSignedIn() && isValidEarlyBirdConfig(incoming()) &&
+                       incoming().maxSlots == existing().maxSlots &&
+                       incoming().usedSlots == existing().usedSlots + 1 &&
+                       existing().usedSlots < existing().maxSlots;
+      allow delete: if false;
     }
 
     match /users/{userId} {

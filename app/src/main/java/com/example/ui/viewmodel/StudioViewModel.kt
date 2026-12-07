@@ -47,7 +47,9 @@ sealed class Screen {
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
     val authManager = com.example.data.auth.AuthManager(application)
     val subscriptionManager = com.example.util.SubscriptionManager.getInstance(application)
+    val playBillingManager = com.example.util.PlayBillingManager.getInstance(application)
     val subscriptionState = subscriptionManager.subscriptionState
+    val billingUiState = playBillingManager.uiState
     val currentUser = authManager.authStateFlow().stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
@@ -183,6 +185,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             repository.prepopulateIfEmpty()
+        }
+        viewModelScope.launch {
+            playBillingManager.billingMessages.collect { message ->
+                if (message.isNotBlank()) {
+                    _userMessage.emit(message)
+                }
+            }
         }
     }
 
@@ -744,6 +753,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openWhatsApp(mobile: String, prefillText: String = "") {
+        if (!subscriptionManager.isWhatsAppSharingCurrentlyUnlocked()) {
+            showUserMessage("WhatsApp શેરિંગ લૉક છે. અનલૉક કરવા માટે સબસ્ક્રિપ્શન લો અથવા ૨ મિત્રોને રેફર કરો 🔒")
+            return
+        }
         if (mobile.contains("XXXXX")) {
             showUserMessage("આ સેમ્પલ નંબર છે (+91 XXXXX XX444)")
             return
@@ -786,6 +799,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun shareText(text: String, title: String = "Share Event Call Sheet") {
+        if (!subscriptionManager.isWhatsAppSharingCurrentlyUnlocked()) {
+            showUserMessage("મેસેજ શેરિંગ લૉક છે. અનલૉક કરવા માટે સબસ્ક્રિપ્શન લો અથવા ૨ મિત્રોને રેફર કરો 🔒")
+            return
+        }
         try {
             val sendIntent = Intent().apply {
                 action = Intent.ACTION_SEND
@@ -869,6 +886,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 _isCloudSyncing.value = true
                 repository.clearAllLocalData()
                 val result = repository.onUserSignedIn()
+                subscriptionManager.onUserSignedIn()
+                playBillingManager.queryActiveSubscriptions()
                 _isCloudSyncing.value = false
                 _studioProfile.value = repository.getStudioProfile()
                 result.onSuccess { count ->
@@ -887,6 +906,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _isCloudSyncing.value = true
             val result = repository.syncFromCloud()
+            subscriptionManager.restoreFromCloud()
             _isCloudSyncing.value = false
             result.onSuccess { count ->
                 _studioProfile.value = repository.getStudioProfile()
@@ -917,6 +937,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
             // 3. Clear session and sign out
             authManager.signOut()
+            subscriptionManager.clearLocalSession()
             getApplication<Application>().getSharedPreferences("maruti_studio_auth_prefs", android.content.Context.MODE_PRIVATE)
                 .edit().remove("local_session").apply()
             refreshAuthSession()
@@ -929,6 +950,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun signOut() {
         viewModelScope.launch {
             authManager.signOut()
+            subscriptionManager.clearLocalSession()
             getApplication<Application>().getSharedPreferences("maruti_studio_auth_prefs", android.content.Context.MODE_PRIVATE)
                 .edit().remove("local_session").apply()
             refreshAuthSession()
@@ -949,12 +971,13 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun activatePaidPlan(plan: String) {
-        subscriptionManager.activatePaidPlan(plan) {
-            viewModelScope.launch {
-                _userMessage.emit("સબસ્ક્રિપ્શન સફળતાપૂર્વક એક્ટિવેટ થયું! 🎉")
-            }
-        }
+    fun refreshBillingAndSubscription() {
+        subscriptionManager.refreshState()
+        playBillingManager.queryActiveSubscriptions()
+    }
+
+    fun launchGooglePlaySubscription(activity: android.app.Activity?, plan: String) {
+        playBillingManager.launchSubscriptionPurchase(activity, plan)
     }
 }
 
